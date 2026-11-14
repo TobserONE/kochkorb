@@ -1,0 +1,41 @@
+feature,area,priority,original,clone,notes
+Login per E-Mail-Code (OTP),Konto,must,yes,no,kein Magic Link wegen iOS-PWA
+Haushalt anlegen,Konto,must,yes,no,
+Per Einladungslink/-code beitreten,Konto,must,yes,no,mehr als 2 Mitglieder möglich
+Eintrag per Schnelleingabe mit Mengenerkennung,Liste,must,yes,no,"""500 g Hack"" -> 500/g/Hack"
+Vorschläge aus bisherigen Einträgen,Liste,should,yes,no,
+Eintrag bearbeiten (Name Menge Einheit Kategorie),Liste,must,yes,no,
+Abhaken per Antippen,Liste,must,yes,no,
+Löschen per Wischen mit Rückgängig,Liste,must,yes,no,
+Echtzeit-Sync zwischen Geräten,Sync,must,yes,no,Realtime + srv-Zeiger
+Offline weiterarbeiten mit Warteschlange,Sync,must,yes,no,letzte Änderung (Geräte-ts) gewinnt
+Sync-Statusanzeige,Sync,should,yes,no,
+Gleiche Zutaten zusammenführen,Liste,must,yes,no,Regeln 1-7; abgehakte nicht
+Einheiten umrechnen g/kg ml/l,Liste,must,yes,no,
+Aufschlüsselung nach Rezept am Eintrag,Liste,must,yes,no,
+Automatische Kategorie per Wörterbuch,Liste,must,yes,no,~300 Begriffe
+Kategorie lernen pro Haushalt,Liste,should,yes,no,
+Kategorie-Reihenfolge per Drag & Drop,Liste,should,yes,no,
+Bereich „Im Wagen“ + Einkauf abschließen,Liste,must,yes,no,
+Rezepte suchen (Spoonacular + DeepL),Rezepte,must,yes,no,Edge Function; Cache
+Rezeptdetail mit Bild Zutaten Schritten,Rezepte,must,yes,no,
+Portionen anpassen mit Umrechnung,Rezepte,must,yes,no,
+Favoriten (offline lesbar),Rezepte,must,yes,no,
+Eigene Rezepte anlegen/bearbeiten,Rezepte,must,yes,no,
+Foto für eigenes Rezept,Rezepte,should,yes,no,Supabase Storage
+Text-Import mit Mengenerkennung,Rezepte,must,yes,no,
+Filter Favoriten/Eigene,Rezepte,should,yes,no,
+Vorschau vor Übernahme mit Abwählen,Rezept->Liste,must,yes,no,
+Herkunft am Listeneintrag,Rezept->Liste,must,yes,no,
+Vorratsliste mit Startbasics,Basics,must,yes,no,~20
+Synonyme pro Basic,Basics,should,yes,no,
+Basics als abgewählte Gruppe in Vorschau,Basics,must,yes,no,
+„Ist leer“ setzt auf Liste; abhaken = wieder da,Basics,must,yes,no,
+Hinweis „steht schon auf der Liste“,Basics,should,yes,no,
+Dunkler Modus,Design,should,yes,no,
+Mehrere Listen,Liste,could,yes,skip,V2; Modell vorbereitet
+Reihenfolge pro Supermarkt,Liste,could,yes,skip,V2
+Rezept von der Liste nehmen,Rezept->Liste,could,yes,skip,V2; recipe_id am Eintrag vorhanden
+Push-Benachrichtigungen,Sync,could,yes,skip,
+Wochenplan,Rezepte,could,yes,skip,
+Import per Rezept-Link,Rezepte,could,yes,skip,Scraping-Grauzone

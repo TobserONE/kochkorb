@@ -1,0 +1,26 @@
+{
+  "_about": "Kochkorb – dunkles Thema (prefers-color-scheme: dark). Gleiche Rollen wie tokens.json.",
+  "color": {
+    "bg": "#0f1512",
+    "surface": "#18201b",
+    "surface-raised": "#1f2923",
+    "border": "#2c3830",
+    "border-input": "#7d8b82",
+    "text": "#e7eee9",
+    "text-muted": "#a3b0a7",
+    "accent": "#4ade80",
+    "accent-soft": "#173322",
+    "on-accent": "#052e16",
+    "on-accent-soft": "#bbf7d0",
+    "danger": "#f87171",
+    "success": "#4ade80",
+    "warning": "#fbbf24",
+    "focus": "#4ade80"
+  },
+  "pairs": [
+    ["text", "bg"], ["text", "surface"], ["text", "surface-raised"], ["text-muted", "bg"], ["text-muted", "surface"],
+    ["text-muted", "surface-raised"], ["on-accent", "accent"], ["accent", "bg"], ["accent", "surface"],
+    ["on-accent-soft", "accent-soft"], ["danger", "bg"], ["warning", "bg"],
+    ["border-input", "bg", "ui"], ["focus", "bg", "ui"], ["focus", "surface", "ui"]
+  ]
+}
