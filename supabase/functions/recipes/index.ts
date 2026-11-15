@@ -1,6 +1,12 @@
 // Edge Function "recipes": Rezeptsuche und -details über Spoonacular, übersetzt mit DeepL.
 // Keys nur als Supabase-Secrets: SPOONACULAR_API_KEY, DEEPL_API_KEY.
-// Aufruf nur mit gültigem Login (JWT-Prüfung beim Deploy aktiv).
+// Aufruf nur mit gültigem Login (JWT-Prüfung beim Deploy aktiv) und nur für Mitglieder eines Haushalts.
+//
+// Spoonacular-Bedingungen (spoonacular.com/food-api/terms):
+//  - Rezeptdaten höchstens 1 Stunde zwischenspeichern; dauerhaft nur ID, Titel, Bild-URL.
+//  - Backlink auf spoonacular.com/food-api und Originalquelle nennen (macht die App).
+// Deshalb: recipe_cache 1 h. Dauerhaft übersetzt gespeichert werden nur Suchbegriffe (unsere eigenen
+// Eingaben), Titel und einzelne Zutatennamen (allgemeiner Wortschatz) – keine Zubereitungstexte.
 //
 // POST { action: "search", q: "Nudelauflauf", offset?: 0 }
 //   → { results: [{ id, title, image }], total, translatedQuery }
@@ -15,7 +21,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const SPOON = 'https://api.spoonacular.com'
 const DEEPL_FREE = 'https://api-free.deepl.com/v2/translate'
 const DEEPL_PRO = 'https://api.deepl.com/v2/translate'
-const CACHE_DAYS = 30
+const CACHE_MS = 60 * 60 * 1000 // 1 Stunde, siehe oben
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -65,8 +71,8 @@ async function sha(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** Übersetzt Texte (mit Cache). direction "de" = EN→DE, "en" = DE→EN. */
-async function translate(texts: string[], direction: 'de' | 'en'): Promise<string[]> {
+/** Übersetzt Texte. direction "de" = EN→DE, "en" = DE→EN. `keep` = Ergebnis dauerhaft cachen. */
+async function translate(texts: string[], direction: 'de' | 'en', keep = true): Promise<string[]> {
   const key = Deno.env.get('DEEPL_API_KEY')
   const out = [...texts]
   const todo: { i: number; text: string; hash: string }[] = []
@@ -104,7 +110,7 @@ async function translate(texts: string[], direction: 'de' | 'en'): Promise<strin
     const body = await res.json() as { translations: { text: string }[] }
     const rows = chunk.map((c, k) => ({ hash: c.hash, text_de: body.translations[k].text }))
     chunk.forEach((c, k) => { out[c.i] = body.translations[k].text })
-    await db.from('translations').upsert(rows)
+    if (keep) await db.from('translations').upsert(rows)
     await addUsage(0, chunk.reduce((n, c) => n + c.text.length, 0))
   }
   return out
@@ -166,7 +172,7 @@ interface SpoonIngredient {
 async function detail(id: number) {
   const key = String(id)
   const { data: cached } = await db.from('recipe_cache').select('data_de, fetched_at').eq('external_id', key).maybeSingle()
-  if (cached && Date.now() - new Date(cached.fetched_at).getTime() < CACHE_DAYS * 864e5) {
+  if (cached && Date.now() - new Date(cached.fetched_at).getTime() < CACHE_MS) {
     return { recipe: cached.data_de, cached: true }
   }
 
@@ -186,11 +192,13 @@ async function detail(id: number) {
   steps = steps.map(fahrenheitToCelsius)
   const ings = r.extendedIngredients ?? []
   const names = ings.map((i) => (i.nameClean || i.name || '').trim().replace(/^(pkts?|pkgs?|packages?|packets?|cans?|jars?|box(es)?)\.?\s+/i, ''))
-  // Ein Aufruf für alles: Titel, Zutaten, Schritte
-  const all = await translate([r.title, ...names, ...steps], 'de')
-  const titleDe = all[0]
-  const namesDe = all.slice(1, 1 + names.length)
-  const stepsDe = all.slice(1 + names.length)
+  // Titel + Zutatennamen dürfen in den Dauer-Cache, Zubereitungstexte nicht
+  const [short, stepsDe] = await Promise.all([
+    translate([r.title, ...names], 'de'),
+    translate(steps, 'de', false),
+  ])
+  const titleDe = short[0]
+  const namesDe = short.slice(1)
 
   const recipe = {
     external_id: key,
@@ -207,9 +215,11 @@ async function detail(id: number) {
     })),
     steps: stepsDe,
     source_url: r.sourceUrl ?? null,
-    attribution: [r.sourceName || r.creditsText, 'Daten: spoonacular.com'].filter(Boolean).join(' · '),
+    attribution: r.sourceName || r.creditsText || null,
   }
   await db.from('recipe_cache').upsert({ external_id: key, data_de: recipe, fetched_at: new Date().toISOString() })
+  // Aufräumen: nichts länger als 1 Stunde aufheben
+  await db.from('recipe_cache').delete().lt('fetched_at', new Date(Date.now() - CACHE_MS).toISOString())
   return { recipe, cached: false }
 }
 
@@ -217,6 +227,13 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'method' }, 405)
   try {
+    // Nur wer in einem Haushalt ist, darf suchen – sonst könnte jeder mit Konto das Tageslimit verbrauchen
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    const { data: auth } = await db.auth.getUser(token)
+    if (!auth?.user) return json({ error: 'auth' }, 401)
+    const { count } = await db.from('members').select('user_id', { count: 'exact', head: true }).eq('user_id', auth.user.id)
+    if (!count) return json({ error: 'kein Haushalt' }, 403)
+
     const body = await req.json().catch(() => ({}))
     if (body.action === 'search') return json(await search(String(body.q ?? ''), Number(body.offset ?? 0)))
     if (body.action === 'detail') {

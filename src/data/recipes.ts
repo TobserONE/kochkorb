@@ -28,11 +28,11 @@ export interface RecipeView {
 }
 
 export class RecipeLimitError extends Error {
-  constructor() { super('Das Tageslimit für die Rezeptsuche ist erreicht. Morgen geht’s weiter – Favoriten und eigene Rezepte funktionieren trotzdem.') }
+  constructor() { super('Das Tageslimit für die Rezeptsuche ist erreicht. Morgen geht’s weiter – eure eigenen Rezepte funktionieren trotzdem.') }
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
-  if (!navigator.onLine) throw new Error('Für die Rezeptsuche brauchst du Internet. Favoriten und eigene Rezepte gehen auch offline.')
+  if (!navigator.onLine) throw new Error('Rezepte von spoonacular brauchen Internet. Eure eigenen Rezepte gehen auch offline.')
   const { data, error } = await sb().functions.invoke('recipes', { body })
   if (error) {
     const status = (error as { context?: Response }).context?.status
@@ -44,12 +44,23 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-const searchCache = new Map<string, { results: SearchHit[]; total: number }>()
+// Zwischenspeicher im Speicher, höchstens 1 Stunde (Spoonacular-Bedingungen)
+const TTL = 60 * 60 * 1000
+type Cache<T> = Map<string | number, { at: number; v: T }>
+function cached<T>(m: Cache<T>, k: string | number): T | undefined {
+  const hit = m.get(k)
+  if (hit && Date.now() - hit.at < TTL) return hit.v
+  m.delete(k)
+  return undefined
+}
+
+const searchCache: Cache<{ results: SearchHit[]; total: number }> = new Map()
 export async function searchRecipes(q: string, offset = 0) {
   const k = `${q.trim().toLowerCase()}|${offset}`
-  if (searchCache.has(k)) return searchCache.get(k)!
+  const c = cached(searchCache, k)
+  if (c) return c
   const r = await call<{ results: SearchHit[]; total: number }>({ action: 'search', q, offset })
-  searchCache.set(k, r)
+  searchCache.set(k, { at: Date.now(), v: r })
   return r
 }
 
@@ -58,9 +69,10 @@ interface ApiRecipe {
   ingredients: { amount: number | null; unit_raw: string; name: string }[]; steps: string[]
   source_url: string | null; attribution: string | null
 }
-const detailCache = new Map<number, RecipeView>()
+const detailCache: Cache<RecipeView> = new Map()
 export async function loadApiRecipe(id: number): Promise<RecipeView> {
-  if (detailCache.has(id)) return detailCache.get(id)!
+  const c = cached(detailCache, id)
+  if (c) return c
   const { recipe: r } = await call<{ recipe: ApiRecipe }>({ action: 'detail', id })
   const view: RecipeView = {
     key: `api:${id}`, localId: null, source: 'spoonacular', externalId: r.external_id, title: r.title,
@@ -68,7 +80,7 @@ export async function loadApiRecipe(id: number): Promise<RecipeView> {
     ingredients: r.ingredients.map(fromApiIngredient), steps: r.steps.map(fahrenheitToCelsius), sourceUrl: r.source_url,
     attribution: r.attribution, favorite: false,
   }
-  detailCache.set(id, view)
+  detailCache.set(id, { at: Date.now(), v: view })
   return view
 }
 
@@ -85,7 +97,15 @@ export function viewFromLocal(r: Recipe): RecipeView {
 
 const nowIso = () => new Date().toISOString()
 
-/** Favorit umschalten. API-Rezepte werden beim Merken als deutsche Kopie gespeichert. */
+/** Spoonacular erlaubt dauerhaft nur ID, Titel und Bild-URL – der Rest wird beim Öffnen frisch geladen. */
+function favoriteStub(view: RecipeView) {
+  return {
+    title: view.title, image_url: view.image, servings: 1, ready_minutes: null,
+    ingredients: [], steps: [], source_url: null, attribution: null,
+  }
+}
+
+/** Favorit umschalten. Von Spoonacular-Rezepten merken wir uns nur ID, Titel und Bild. */
 export async function toggleFavorite(ctx: Ctx, view: RecipeView): Promise<boolean> {
   let row: Recipe | undefined
   if (view.localId) row = await db.recipes.get(view.localId)
@@ -94,18 +114,18 @@ export async function toggleFavorite(ctx: Ctx, view: RecipeView): Promise<boolea
   }
   if (row) {
     const fav = row.deleted ? true : !row.favorite
-    // API-Rezept ohne Favorit braucht keine Kopie mehr → Grabstein
+    // API-Rezept ohne Favorit braucht keinen Eintrag mehr → Grabstein
     const deleted = row.source === 'spoonacular' && !fav
-    await engine.write('recipes', [{ ...row, favorite: fav, deleted }])
+    const next = row.source === 'spoonacular' ? { ...row, ...favoriteStub(view) } : row
+    await engine.write('recipes', [{ ...next, favorite: fav, deleted }])
     return fav
   }
-  const fresh: Recipe = {
+  const created: Recipe = {
     id: crypto.randomUUID(), household_id: ctx.householdId, source: 'spoonacular', external_id: view.externalId,
-    title: view.title, image_path: null, image_url: view.image, servings: view.servings, ready_minutes: view.readyMinutes,
-    ingredients: view.ingredients, steps: view.steps, source_url: view.sourceUrl, attribution: view.attribution,
+    image_path: null, ...favoriteStub(view),
     favorite: true, created_by: ctx.userId, client_ts: 0, srv: 0, deleted: false, created_at: nowIso(),
   }
-  await engine.write('recipes', [fresh])
+  await engine.write('recipes', [created])
   return true
 }
 

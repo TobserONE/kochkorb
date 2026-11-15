@@ -119,7 +119,7 @@ export function RecipesScreen({ ctx }: { ctx: Ctx }) {
           {!loading && hits.length > 0 && hits.length < total && (
             <button className="btn btn-secondary btn-lg" onClick={() => void runSearch(submitted, hits.length)}>Mehr laden</button>
           )}
-          {hits.length > 0 && <p className="xs muted">Rezeptdaten: spoonacular.com, automatisch übersetzt.</p>}
+          <p className="xs muted">Rezeptsuche automatisch übersetzt · <SpoonacularLink /></p>
         </>
       )}
 
@@ -167,6 +167,11 @@ function RecipeCard({ title, image, imagePath, favorite, onOpen }: { title: stri
   )
 }
 
+/** Pflicht-Backlink laut Spoonacular-Bedingungen */
+function SpoonacularLink() {
+  return <a href="https://spoonacular.com/food-api" target="_blank" rel="noopener noreferrer">Powered by spoonacular</a>
+}
+
 // ------------------------------------------------------------------ Detail (S07)
 function RecipeDetail({ ctx, overlay, recipes, onBack, onEdit }: {
   ctx: Ctx; overlay: { kind: 'api'; id: number; title: string } | { kind: 'local'; id: string }
@@ -178,16 +183,21 @@ function RecipeDetail({ ctx, overlay, recipes, onBack, onEdit }: {
   const [servings, setServings] = useState<number | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
 
-  const localRow = overlay.kind === 'local'
-    ? recipes.find((r) => r.id === overlay.id)
-    : recipes.find((r) => r.external_id === String(overlay.id) && r.source === 'spoonacular')
+  // Eigene Rezepte kommen aus der lokalen DB. Spoonacular-Rezepte werden immer frisch geladen –
+  // vom Favoriten ist nur ID, Titel und Bild gespeichert (Spoonacular-Bedingungen).
+  const opened = overlay.kind === 'local' ? recipes.find((r) => r.id === overlay.id) : undefined
+  const ownRow = opened?.source === 'eigen' ? opened : undefined
+  const apiId = overlay.kind === 'api' ? overlay.id : opened?.source === 'spoonacular' ? Number(opened.external_id) : null
+  const favRow = apiId != null ? recipes.find((r) => r.source === 'spoonacular' && r.external_id === String(apiId)) : undefined
+  const localRow = ownRow ?? favRow
 
   useEffect(() => {
-    if (overlay.kind !== 'api' || localRow) return
-    loadApiRecipe(overlay.id).then(setApiView, (e) => setError((e as Error).message))
-  }, [overlay, localRow])
+    if (apiId == null) return
+    loadApiRecipe(apiId).then(setApiView, (e) => setError((e as Error).message))
+  }, [apiId])
 
-  const view = localRow ? viewFromLocal(localRow) : apiView
+  const view: RecipeView | null = ownRow ? viewFromLocal(ownRow)
+    : apiView ? { ...apiView, localId: favRow?.id ?? null, favorite: !!favRow?.favorite } : null
   const photo = usePhoto(view?.imagePath, view?.image)
   const n = servings ?? view?.servings ?? 4
   const scaled = useMemo(() => (view ? scaleIngredients(view.ingredients, view.servings, n) : []), [view, n])
@@ -203,17 +213,17 @@ function RecipeDetail({ ctx, overlay, recipes, onBack, onEdit }: {
             <Heart size={24} aria-hidden fill={view.favorite ? 'currentColor' : 'none'} color={view.favorite ? 'var(--color-danger)' : undefined} />
           </button>
         )}
-        {localRow?.source === 'eigen' && (
+        {ownRow && (
           <>
-            <button className="icon-btn" aria-label="Rezept bearbeiten" onClick={() => onEdit(localRow.id)}><Pencil size={22} aria-hidden /></button>
+            <button className="icon-btn" aria-label="Rezept bearbeiten" onClick={() => onEdit(ownRow.id)}><Pencil size={22} aria-hidden /></button>
             <button className="icon-btn" aria-label="Rezept löschen" onClick={() => {
-              if (confirm(`„${localRow.title}“ löschen?`)) { void deleteRecipe(localRow); onBack() }
+              if (confirm(`„${ownRow.title}“ löschen?`)) { void deleteRecipe(ownRow); onBack() }
             }}><Trash2 size={22} aria-hidden /></button>
           </>
         )}
       </header>
 
-      {!view && !error && <div className="empty" aria-busy="true"><span className="spinner" aria-label="Lädt" /><p className="muted small">{overlay.kind === 'api' ? overlay.title : ''}</p></div>}
+      {!view && !error && <div className="empty" aria-busy="true"><span className="spinner" aria-label="Lädt" /><p className="muted small">{overlay.kind === 'api' ? overlay.title : opened?.title ?? ''}</p></div>}
       {error && <p className="error-text" role="alert">{error}</p>}
 
       {view && (
@@ -244,11 +254,11 @@ function RecipeDetail({ ctx, overlay, recipes, onBack, onEdit }: {
             </>
           )}
 
-          {(view.attribution || view.sourceUrl) && (
+          {(view.attribution || view.sourceUrl || view.source === 'spoonacular') && (
             <p className="xs muted">
-              {view.attribution}{view.attribution && view.sourceUrl ? ' · ' : ''}
+              {view.attribution && <>Quelle: {view.attribution}{view.sourceUrl ? ' · ' : ''}</>}
               {view.sourceUrl && <a href={view.sourceUrl} target="_blank" rel="noopener noreferrer">Originalrezept <ExternalLink size={12} aria-hidden /></a>}
-              {view.source === 'spoonacular' ? ' · automatisch übersetzt' : ''}
+              {view.source === 'spoonacular' && <> · automatisch übersetzt · <SpoonacularLink /></>}
             </p>
           )}
         </article>

@@ -30,8 +30,8 @@ Wichtige Modell-Entscheidungen:
   Dadurch entstehen keine Schreibkonflikte, wenn zwei Handys offline dasselbe hinzufügen,
   und die Aufschlüsselung nach Rezept ist gratis. „Menge bearbeiten“ auf einer
   zusammengeführten Zeile ersetzt die Teile durch einen manuellen Teil.
-- **Favoriten = Spalte `recipes.favorite`.** Favorisierte Spoonacular-Rezepte werden als
-  deutsche Kopie in `recipes` abgelegt (offline lesbar). Keine eigene Favoriten-Tabelle.
+- **Favoriten = Spalte `recipes.favorite`.** Von Spoonacular-Rezepten nur ID, Titel, Bild-URL (Bedingungen:
+  sonst max. 1 h Cache); Inhalt wird beim Öffnen frisch geladen. Edge Function nur für Haushaltsmitglieder.
 - **Basic „auf der Liste“** wird abgeleitet: offener `list_entries`-Eintrag mit `basic_id`.
   Kein eigener Status.
 - **Sync-Spalten** `client_ts` (Gerät, gewinnt), `srv` (Server, Abhol-Zeiger), `deleted`
