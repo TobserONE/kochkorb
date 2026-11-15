@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Archive, ChefHat } from 'lucide-react'
+import { Archive } from 'lucide-react'
 import { configured } from './data/supabase'
 import { getMeta } from './data/db'
 import { loadHouseholds, pendingInvite, startHousehold, useSession } from './data/session'
 import { HouseholdScreen, LoginScreen } from './screens/Auth'
 import { ListScreen } from './screens/ListScreen'
 import { MoreScreen } from './screens/MoreScreen'
+import { RecipesScreen } from './screens/RecipesScreen'
 import { TabBar, ToastProvider, type TabId } from './ui/ui'
 
 export default function App() {
@@ -60,7 +61,7 @@ function Shell() {
   return (
     <div className="app">
       {tab === 'liste' && <ListScreen ctx={ctx} />}
-      {tab === 'rezepte' && <Soon icon={<ChefHat size={36} aria-hidden />} title="Rezepte" text="Kommt in Schritt 2: suchen, Favoriten, eigene Rezepte und Text-Import." />}
+      {tab === 'rezepte' && <RecipesScreen ctx={ctx} />}
       {tab === 'vorrat' && <Soon icon={<Archive size={36} aria-hidden />} title="Vorrat" text="Kommt in Schritt 4: eure Basics wie Salz und Öl." />}
       {tab === 'mehr' && <MoreScreen ctx={ctx} email={session.user.email ?? ''} />}
       <TabBar current={tab} onChange={setTab} />

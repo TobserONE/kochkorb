@@ -68,7 +68,7 @@ export function LoginScreen() {
 }
 
 /** S03: Haushalt anlegen oder beitreten */
-export function HouseholdScreen({ onDone }: { onDone: (id: string) => void }) {
+export function HouseholdScreen({ onDone }: { onDone: (id: string) => Promise<void> | void }) {
   const invite = pendingInvite()
   const [name, setName] = useState(() => localStorage.getItem('kochkorb-name') ?? '')
   const [household, setHousehold] = useState('Unser Haushalt')
@@ -78,11 +78,13 @@ export function HouseholdScreen({ onDone }: { onDone: (id: string) => void }) {
 
   const run = async (fn: () => Promise<string>) => {
     if (!name.trim()) { setError('Wie heißt du? Das sehen die anderen im Haushalt.'); return }
+    if (busy) return
     setBusy(true); setError(null)
     try {
       try { localStorage.setItem('kochkorb-name', name.trim()) } catch { /* egal */ }
-      onDone(await fn())
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+      // Button bleibt gesperrt, bis die App umgeschaltet hat – sonst entsteht beim zweiten Tippen ein zweiter Haushalt.
+      await onDone(await fn())
+    } catch (e) { setError((e as Error).message); setBusy(false) }
   }
 
   return (

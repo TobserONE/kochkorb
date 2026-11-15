@@ -105,8 +105,19 @@ export function formatAmount(amount: number, unit: string | null = null): string
   return rounded.toLocaleString('de-DE', { maximumFractionDigits: 2 })
 }
 
+const PLURAL: Record<string, string> = {
+  Zehe: 'Zehen', Dose: 'Dosen', Scheibe: 'Scheiben', Tasse: 'Tassen', Prise: 'Prisen', Zweig: 'Zweige',
+  Tüte: 'Tüten', Flasche: 'Flaschen', Knolle: 'Knollen', Stange: 'Stangen', Glas: 'Gläser', Kopf: 'Köpfe', Blatt: 'Blätter',
+}
+
+/** Anzeige: „2 Zehen“ statt „2 Zehe“. Gespeichert bleibt immer die Grundform. */
+export function unitLabel(amount: number | null, unit: string | null): string | null {
+  if (!unit) return unit
+  return amount != null && amount > 1 && PLURAL[unit] ? PLURAL[unit] : unit
+}
+
 export function formatQuantity(amount: number | null, unit: string | null): string {
   if (amount == null) return unit ?? ''
   const a = formatAmount(amount, unit)
-  return unit ? `${a} ${unit}` : a
+  return unit ? `${a} ${unitLabel(amount, unit)}` : a
 }
