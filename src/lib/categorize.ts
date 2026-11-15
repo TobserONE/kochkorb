@@ -87,10 +87,15 @@ export interface CategoryRow { id: string; name: string; deleted?: boolean }
 export interface MemoryRow { name_key: string; category_id: string; deleted?: boolean }
 
 /** Kategorie-ID für einen neuen Eintrag. */
-export function categoryFor(key: string, categories: CategoryRow[], memory: MemoryRow[]): string | null {
+const CANNED_UNITS = new Set(['Dose', 'Glas'])
+
+export function categoryFor(key: string, categories: CategoryRow[], memory: MemoryRow[], unit?: string | null): string | null {
   const live = categories.filter((c) => !c.deleted)
   const learned = memory.find((m) => !m.deleted && m.name_key === key)
   if (learned && live.some((c) => c.id === learned.category_id)) return learned.category_id
+  // „1 Dose Tomaten“ steht im Konservenregal, nicht beim Gemüse
+  const canned = unit && CANNED_UNITS.has(unit) ? live.find((c) => c.name.includes('Konserven'))?.id : undefined
+  if (canned) return canned
   const name = guessCategory(key)
   return live.find((c) => c.name === name)?.id ?? live.find((c) => c.name === 'Sonstiges')?.id ?? null
 }

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, ChefHat, Clock, ExternalLink, Heart, Minus, Pencil, Plus, Search, Trash2 } from 'lucide-react'
-import type { Ctx } from '../data/actions'
+import { ArrowLeft, Check, ChefHat, Clock, ExternalLink, Heart, Minus, Pencil, Plus, Search, ShoppingCart, Trash2 } from 'lucide-react'
+import { addRecipeToList, type Ctx } from '../data/actions'
 import { db } from '../data/db'
 import {
   deleteRecipe, loadApiRecipe, photoUrl, searchRecipes, toggleFavorite, viewFromLocal,
   type RecipeView, type SearchHit,
 } from '../data/recipes'
 import type { Recipe } from '../data/types'
-import { ingredientText, scaleIngredients } from '../lib/recipe'
-import { useToast } from '../ui/ui'
+import { ingredientText, scaleIngredients, type Ingredient } from '../lib/recipe'
+import { buildPreview, type PreviewRow as PR } from '../lib/toList'
+type PreviewRow = PR<Ingredient>
+import { BottomSheet, useToast } from '../ui/ui'
 import { RecipeEditor } from './RecipeEditor'
 
 type Segment = 'entdecken' | 'favoriten' | 'eigene'
@@ -174,6 +176,7 @@ function RecipeDetail({ ctx, overlay, recipes, onBack, onEdit }: {
   const [apiView, setApiView] = useState<RecipeView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [servings, setServings] = useState<number | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   const localRow = overlay.kind === 'local'
     ? recipes.find((r) => r.id === overlay.id)
@@ -225,6 +228,10 @@ function RecipeDetail({ ctx, overlay, recipes, onBack, onEdit }: {
             <button className="icon-btn" aria-label="Mehr Portionen" disabled={n >= 50} onClick={() => setServings(Math.min(50, n + 1))}><Plus size={22} aria-hidden /></button>
           </div>
 
+          <button className="btn btn-primary btn-lg to-list" disabled={!scaled.length} onClick={() => setPreviewOpen(true)}>
+            <ShoppingCart size={20} aria-hidden /> Auf die Einkaufsliste
+          </button>
+
           <h2 className="section-title">Zutaten</h2>
           <ul className="ingredients">
             {scaled.map((i, k) => <li key={k}>{ingredientText(i)}</li>)}
@@ -246,6 +253,83 @@ function RecipeDetail({ ctx, overlay, recipes, onBack, onEdit }: {
           )}
         </article>
       )}
+
+      {view && previewOpen && (
+        <ToListSheet ctx={ctx} title={view.title} recipeId={localRow?.id ?? null} servings={n} ingredients={scaled}
+          onClose={() => setPreviewOpen(false)} />
+      )}
     </div>
+  )
+}
+
+// ------------------------------------------------------------------ Vorschau „Auf die Liste“ (S10)
+function ToListSheet({ ctx, title, recipeId, servings, ingredients, onClose }: {
+  ctx: Ctx; title: string; recipeId: string | null; servings: number
+  ingredients: ReturnType<typeof scaleIngredients>; onClose: () => void
+}) {
+  const toast = useToast()
+  const basics = useLiveQuery(() => db.basics.where('household_id').equals(ctx.householdId).toArray(), [ctx.householdId])
+  const entries = useLiveQuery(() => db.list_entries.where('household_id').equals(ctx.householdId).toArray(), [ctx.householdId])
+  const [picked, setPicked] = useState<Record<number, boolean>>({})
+  const [busy, setBusy] = useState(false)
+
+  // Vorschau einmal berechnen, sobald die Daten da sind – spätere Sync-Updates sollen die Auswahl nicht umwerfen.
+  const [rows, setRows] = useState<PreviewRow[] | null>(null)
+  useEffect(() => {
+    if (rows || !basics || !entries) return
+    setRows(buildPreview(ingredients, basics, entries))
+  }, [rows, basics, entries, ingredients])
+
+  const isOn = (r: PreviewRow) => picked[r.index] ?? r.selected
+  const toggle = (r: PreviewRow) => setPicked((p) => ({ ...p, [r.index]: !isOn(r) }))
+  const main = rows?.filter((r) => !r.basic) ?? []
+  const basicRows = rows?.filter((r) => r.basic) ?? []
+  const count = rows?.filter(isOn).length ?? 0
+
+  const add = async () => {
+    if (!rows || busy) return
+    setBusy(true)
+    const chosen = rows.filter(isOn).map((r) => ({
+      amount: r.ingredient.amount, unit: r.ingredient.unit, name: r.ingredient.name, basicId: r.basic?.id ?? null,
+    }))
+    const res = await addRecipeToList(ctx, { id: recipeId, title }, chosen)
+    onClose()
+    toast(`${res.count} ${res.count === 1 ? 'Zutat' : 'Zutaten'} auf der Liste`, { label: 'Rückgängig', run: () => void res.undo() })
+  }
+
+  const row = (r: PreviewRow) => (
+    <li key={r.index}>
+      <button className={`pick${isOn(r) ? ' on' : ''}`} role="checkbox" aria-checked={isOn(r)} onClick={() => toggle(r)}>
+        <span className="check" aria-hidden><Check size={18} strokeWidth={3} /></span>
+        <span className="pick-text">
+          <span>{ingredientText(r.ingredient)}</span>
+          {r.onList !== null && <span className="pick-hint">steht schon auf der Liste{r.onList ? ` (${r.onList})` : ''}</span>}
+        </span>
+      </button>
+    </li>
+  )
+
+  return (
+    <BottomSheet title="Auf die Einkaufsliste" onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>{title} · {servings} {servings === 1 ? 'Portion' : 'Portionen'}. Was ihr schon habt, einfach abwählen.</p>
+      {!rows ? <span className="spinner" aria-label="Lädt" /> : (
+        <>
+          <ul className="pick-list">{main.map(row)}</ul>
+          {basicRows.length > 0 && (
+            <>
+              <h3 className="pick-group">Brauchst du davon etwas?</h3>
+              <p className="xs muted" style={{ margin: '0 0 8px' }}>Vorrat wie Salz und Öl ist abgewählt.</p>
+              <ul className="pick-list">{basicRows.map(row)}</ul>
+            </>
+          )}
+        </>
+      )}
+      <div className="sheet-actions sticky-actions">
+        <button className="btn btn-secondary" onClick={onClose}>Abbrechen</button>
+        <button className="btn btn-primary" disabled={!count || busy} onClick={add}>
+          {count ? `${count} hinzufügen` : 'Nichts gewählt'}
+        </button>
+      </div>
+    </BottomSheet>
   )
 }

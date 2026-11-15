@@ -37,19 +37,19 @@ export function newEntry(ctx: Ctx, p: ParsedLine & { category_id: string | null 
   }
 }
 
-async function categoryForKey(ctx: Ctx, key: string) {
+async function categoryForKey(ctx: Ctx, key: string, unit?: string | null) {
   const [cats, mem] = await Promise.all([
     db.categories.where('household_id').equals(ctx.householdId).toArray(),
     db.category_memory.where('household_id').equals(ctx.householdId).toArray(),
   ])
-  return categoryFor(key, cats, mem)
+  return categoryFor(key, cats, mem, unit)
 }
 
 /** Schnelleingabe: "500 g Hack" → Eintrag. Liefert den Eintrag oder null. */
 export async function addFromText(ctx: Ctx, text: string): Promise<ListEntry | null> {
   const p = parseLine(text)
   if (!p.name) return null
-  const cat = await categoryForKey(ctx, nameKey(p.name))
+  const cat = await categoryForKey(ctx, nameKey(p.name), p.unit)
   const e = newEntry(ctx, { ...p, category_id: cat })
   await engine.write('list_entries', [e])
   return e
@@ -58,10 +58,35 @@ export async function addFromText(ctx: Ctx, text: string): Promise<ListEntry | n
 export async function addEntries(ctx: Ctx, items: (ParsedLine & Partial<ListEntry>)[]) {
   const rows: ListEntry[] = []
   for (const it of items) {
-    const cat = it.category_id ?? (await categoryForKey(ctx, nameKey(it.name)))
+    const cat = it.category_id ?? (await categoryForKey(ctx, nameKey(it.name), it.unit))
     rows.push(newEntry(ctx, { ...it, category_id: cat }, it))
   }
   await engine.write('list_entries', rows)
+}
+
+/** Rezept → Liste (S10). Gibt eine Rückgängig-Funktion zurück. */
+export async function addRecipeToList(
+  ctx: Ctx,
+  recipe: { id: string | null; title: string },
+  items: { amount: number | null; unit: string | null; name: string; basicId: string | null }[],
+) {
+  const rows: ListEntry[] = []
+  for (const it of items) {
+    const name = displayName(it.name)
+    if (!name) continue
+    const cat = await categoryForKey(ctx, nameKey(name), it.unit)
+    rows.push(newEntry(ctx, { amount: it.amount, unit: it.unit, name, note: null, category_id: cat }, {
+      recipe_id: recipe.id, recipe_title: recipe.title, basic_id: it.basicId,
+    }))
+  }
+  await engine.write('list_entries', rows)
+  return {
+    count: rows.length,
+    undo: async () => {
+      const fresh = await db.list_entries.bulkGet(rows.map((r) => r.id))
+      await engine.write('list_entries', fresh.filter(Boolean).map((e) => ({ ...e!, deleted: true })))
+    },
+  }
 }
 
 export async function setChecked(ctx: Ctx, group: Group<ListEntry>, checked: boolean) {

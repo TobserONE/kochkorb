@@ -182,3 +182,11 @@ describe('Kategorien', () => {
     expect(categoryFor('quatsch', cats, [])).toBe('s')
   })
 })
+
+it('Dose/Glas → Konserven, gelernte Kategorie gewinnt', async () => {
+  const { categoryFor } = await import('./categorize')
+  const cats = [{ id: 'g', name: 'Obst & Gemüse', deleted: false }, { id: 'k', name: 'Nudeln, Reis & Konserven', deleted: false }, { id: 's', name: 'Sonstiges', deleted: false }] as never[]
+  expect(categoryFor('tomate', cats, [])).toBe('g')
+  expect(categoryFor('tomate', cats, [], 'Dose')).toBe('k')
+  expect(categoryFor('tomate', cats, [{ name_key: 'tomate', category_id: 'g', deleted: false }] as never[], 'Dose')).toBe('g')
+})
