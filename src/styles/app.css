@@ -266,3 +266,18 @@ button { cursor: pointer; }
 .pick-hint { font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--color-text-muted); font-weight: 600; }
 .pick-group { font-size: var(--text-base); margin: var(--space-5) 0 var(--space-1); }
 .sticky-actions { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + var(--space-4))); background: var(--color-surface-raised); padding: var(--space-3) 0 var(--space-4); margin-bottom: 0; }
+
+/* ---------- Vorrat (S11/S12) ---------- */
+.pantry-list { list-style: none; padding: 0; margin: 0 0 var(--space-2); }
+.pantry-row { display: flex; align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--color-border); }
+.pantry-name {
+  flex: 1; min-width: 0; min-height: var(--row-min); display: flex; flex-direction: column; justify-content: center;
+  border: 0; background: none; text-align: left; padding: var(--space-2) 0; color: var(--color-text); overflow-wrap: anywhere;
+}
+.pantry-syn { font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pantry-status { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--color-on-accent-soft); }
+.pantry-btn { flex: none; min-width: 88px; min-height: 44px; }
+.syn-chips { list-style: none; padding: 0; margin: 0 0 var(--space-2); display: flex; flex-wrap: wrap; gap: 6px; }
+.syn-chips .chip { font-size: var(--text-sm); padding: 4px 4px 4px 10px; margin: 0; }
+.syn-chips .chip button { border: 0; background: none; color: inherit; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
+.basic-icon { margin-left: 6px; vertical-align: -1px; color: var(--color-text-muted); }

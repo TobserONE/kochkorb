@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Archive } from 'lucide-react'
 import { configured } from './data/supabase'
 import { getMeta } from './data/db'
 import { loadHouseholds, pendingInvite, startHousehold, useSession } from './data/session'
 import { HouseholdScreen, LoginScreen } from './screens/Auth'
 import { ListScreen } from './screens/ListScreen'
 import { MoreScreen } from './screens/MoreScreen'
+import { PantryScreen } from './screens/PantryScreen'
 import { RecipesScreen } from './screens/RecipesScreen'
 import { TabBar, ToastProvider, type TabId } from './ui/ui'
 
@@ -62,18 +62,9 @@ function Shell() {
     <div className="app">
       {tab === 'liste' && <ListScreen ctx={ctx} />}
       {tab === 'rezepte' && <RecipesScreen ctx={ctx} />}
-      {tab === 'vorrat' && <Soon icon={<Archive size={36} aria-hidden />} title="Vorrat" text="Kommt in Schritt 4: eure Basics wie Salz und Öl." />}
+      {tab === 'vorrat' && <PantryScreen ctx={ctx} />}
       {tab === 'mehr' && <MoreScreen ctx={ctx} email={session.user.email ?? ''} />}
       <TabBar current={tab} onChange={setTab} />
-    </div>
-  )
-}
-
-function Soon({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
-  return (
-    <div className="page">
-      <header className="topbar"><h1>{title}</h1></header>
-      <div className="empty"><div className="icon-circle">{icon}</div><p>{text}</p></div>
     </div>
   )
 }

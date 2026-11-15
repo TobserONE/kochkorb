@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, ChevronDown, ChevronUp, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, Check, ChevronDown, ChevronUp, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react'
 import { addFromText, deleteGroup, editGroup, finishShopping, setChecked, type Ctx } from '../data/actions'
 import { db } from '../data/db'
 import { engine } from '../data/session'
@@ -238,7 +238,7 @@ function ItemRow({ group, pending, onToggle, onEdit, onDelete }: {
         >
           <span className="check" aria-hidden><Check size={18} strokeWidth={3} /></span>
           <span className="item-text">
-            <span className="item-name">{group.name}</span>
+            <span className="item-name">{group.name}{group.basicId && <Archive size={14} className="basic-icon" aria-label="aus dem Vorrat" />}</span>
             {(meta.length > 0 || group.recipes.length > 0) && (
               <span className="item-meta">
                 {meta.join(' · ')}

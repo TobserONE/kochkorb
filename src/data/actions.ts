@@ -5,7 +5,8 @@ import { displayName, nameKey } from '../lib/normalize'
 import { parseLine, type ParsedLine } from '../lib/parse'
 import { db } from './db'
 import { engine } from './session'
-import type { Category, ListEntry } from './types'
+import type { Basic, Category, ListEntry } from './types'
+import { cleanSynonyms } from '../lib/basics'
 
 export interface Ctx {
   householdId: string
@@ -177,4 +178,40 @@ export async function addCategory(ctx: Ctx, categories: Category[], name: string
     id: crypto.randomUUID(), household_id: ctx.householdId, name: n, sort_order: max + 10,
     client_ts: 0, srv: 0, deleted: false, created_at: nowIso(),
   }])
+}
+
+// ------------------------------------------------------------------ Vorrat (S11/S12)
+/** „Ist leer“: Basic auf die Liste. Rückgängig-Funktion zurück. */
+export async function markBasicEmpty(ctx: Ctx, basic: Basic) {
+  const cat = await categoryForKey(ctx, nameKey(basic.name))
+  const e = newEntry(ctx, { amount: null, unit: null, name: basic.name, note: null, category_id: cat }, { basic_id: basic.id })
+  await engine.write('list_entries', [e])
+  return async () => {
+    const fresh = await db.list_entries.get(e.id)
+    if (fresh) await engine.write('list_entries', [{ ...fresh, deleted: true }])
+  }
+}
+
+/** „Doch noch da“: offene Einträge zu diesem Basic von der Liste nehmen. */
+export async function markBasicAvailable(entries: ListEntry[]) {
+  await engine.write('list_entries', entries.map((e) => ({ ...e, deleted: true })))
+  return async () => {
+    const fresh = await db.list_entries.bulkGet(entries.map((e) => e.id))
+    await engine.write('list_entries', fresh.filter(Boolean).map((e) => ({ ...e!, deleted: false })))
+  }
+}
+
+export async function saveBasic(ctx: Ctx, input: { name: string; synonyms: string[] }, existing?: Basic) {
+  const name = displayName(input.name)
+  if (!name) return
+  const row: Basic = {
+    ...(existing ?? { id: crypto.randomUUID(), household_id: ctx.householdId, client_ts: 0, srv: 0, deleted: false, created_at: nowIso() }),
+    name, synonyms: cleanSynonyms(name, input.synonyms),
+  }
+  await engine.write('basics', [row])
+}
+
+export async function deleteBasic(basic: Basic) {
+  await engine.write('basics', [{ ...basic, deleted: true }])
+  return async () => { await engine.write('basics', [{ ...basic, deleted: false }]) }
 }
