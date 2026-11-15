@@ -288,3 +288,12 @@ button { cursor: pointer; }
 .settings-list li { position: relative; background: var(--color-surface); }
 .settings-list li.dragging { z-index: 2; box-shadow: var(--shadow-pop); border-radius: var(--radius-md); }
 .settings-list:has(li.dragging) { overflow: visible; }
+
+/* ---------- Datenschutz & Konto löschen ---------- */
+.prose h2 { font-size: var(--text-base); margin: var(--space-5) 0 var(--space-2); }
+.prose p, .prose li { font-size: var(--text-sm); line-height: var(--lh-sm); }
+.prose ul { padding-left: var(--space-5); margin: 0 0 var(--space-3); }
+.prose li { margin-bottom: var(--space-2); }
+.link-btn { padding: 0; min-height: 0; font-size: inherit; text-decoration: underline; }
+.btn-danger-solid { background: var(--color-danger); border-color: var(--color-danger); color: var(--color-bg); }
+.btn-danger-solid:disabled { opacity: .5; }

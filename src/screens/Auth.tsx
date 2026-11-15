@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ShoppingBasket } from 'lucide-react'
 import { createHousehold, joinHousehold, pendingInvite, signIn, signUp } from '../data/session'
+import { PrivacyPage } from './Privacy'
 
 function Brand() {
   return (
@@ -22,6 +23,9 @@ export function LoginScreen() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [privacy, setPrivacy] = useState(false)
+
+  if (privacy) return <PrivacyPage onClose={() => setPrivacy(false)} />
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,6 +66,11 @@ export function LoginScreen() {
         <button className="btn btn-ghost" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(null) }}>
           {mode === 'login' ? 'Konto erstellen' : 'Anmelden'}
         </button>
+      </p>
+      <p className="xs muted" style={{ textAlign: 'center' }}>
+        {mode === 'signup' && 'Mit dem Konto gelten unsere '}
+        <button className="btn btn-ghost link-btn" onClick={() => setPrivacy(true)}>{mode === 'signup' ? 'Datenschutzhinweise' : 'Datenschutz'}</button>
+        {mode === 'signup' && '.'}
       </p>
     </main>
   )

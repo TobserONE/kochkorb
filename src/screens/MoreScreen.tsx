@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Copy, GripVertical, LogOut, Plus, RefreshCw, Share2 } from 'lucide-react'
+import { Copy, GripVertical, LogOut, Plus, RefreshCw, Share2, ShieldCheck, Trash2 } from 'lucide-react'
 import { addCategory, moveCategory, renameCategory, reorderCategories, type Ctx } from '../data/actions'
 import { dragTarget } from '../lib/reorder'
 import { db } from '../data/db'
-import { engine, inviteLink, newInviteCode, signOut } from '../data/session'
-import { useToast } from '../ui/ui'
+import { deleteAccount, engine, inviteLink, newInviteCode, signOut } from '../data/session'
+import { BottomSheet, useToast } from '../ui/ui'
+import { PrivacyPage } from './Privacy'
 
 /** S13 Mehr · S14 Kategorien · S15 Haushalt & Einladen */
 export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
@@ -27,6 +28,10 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
     if (drag.from > target && i < drag.from && i >= target) return drag.h
     return 0
   }
+  const [privacy, setPrivacy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  if (privacy) return <PrivacyPage onClose={() => setPrivacy(false)} />
 
   const share = async () => {
     if (!household) return
@@ -123,7 +128,61 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
           </button>
         </li>
       </ul>
+
+      <h2 className="section-title">Datenschutz</h2>
+      <ul className="settings-list">
+        <li>
+          <span>Datenschutzhinweise</span>
+          <button className="icon-btn" aria-label="Datenschutzhinweise lesen" onClick={() => setPrivacy(true)}><ShieldCheck size={20} aria-hidden /></button>
+        </li>
+        <li>
+          <span style={{ color: 'var(--color-danger)' }}>Konto löschen</span>
+          <button className="icon-btn" aria-label="Konto löschen" onClick={() => setDeleting(true)}><Trash2 size={20} aria-hidden color="var(--color-danger)" /></button>
+        </li>
+      </ul>
       <p className="xs muted">Kochkorb {__APP_VERSION__}</p>
+
+      {deleting && <DeleteAccountSheet alone={members.length <= 1} householdName={household?.name ?? ''} onClose={() => setDeleting(false)} />}
     </div>
+  )
+}
+
+function DeleteAccountSheet({ alone, householdName, onClose }: { alone: boolean; householdName: string; onClose: () => void }) {
+  const toast = useToast()
+  const [confirmText, setConfirmText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ok = confirmText.trim().toUpperCase() === 'LÖSCHEN'
+
+  const run = async () => {
+    setBusy(true); setError(null)
+    try {
+      const r = await deleteAccount()
+      toast(r.loginDeleted
+        ? 'Dein Konto ist gelöscht.'
+        : 'Deine Kochkorb-Daten sind gelöscht. Dein Login bleibt, weil eine andere App ihn noch nutzt.')
+    } catch (e) { setError((e as Error).message); setBusy(false) }
+  }
+
+  return (
+    <BottomSheet title="Konto löschen?" onClose={onClose}>
+      {alone ? (
+        <p className="small" style={{ marginTop: 0 }}>Du bist allein in „{householdName}“. Der Haushalt wird mit <strong>allen Listen, Rezepten, Fotos und dem Vorrat</strong> gelöscht.</p>
+      ) : (
+        <p className="small" style={{ marginTop: 0 }}>Du trittst aus „{householdName}“ aus. Die Liste und die Rezepte bleiben für die anderen erhalten, auch was du eingetragen hast.</p>
+      )}
+      <p className="small">Dein Login wird ebenfalls gelöscht. <strong>Das lässt sich nicht rückgängig machen.</strong></p>
+      <div className="field">
+        <label htmlFor="del-confirm">Zur Bestätigung LÖSCHEN eintippen</label>
+        <input id="del-confirm" className="input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" autoCapitalize="characters" />
+      </div>
+      {error && <p className="error-text" role="alert">{error}</p>}
+      <div className="sheet-actions">
+        <button className="btn btn-secondary" onClick={onClose} disabled={busy}>Abbrechen</button>
+        <button className="btn btn-danger-solid" disabled={!ok || busy} onClick={() => void run()}>
+          {busy ? <span className="spinner" aria-hidden /> : null} Endgültig löschen
+        </button>
+      </div>
+    </BottomSheet>
   )
 }

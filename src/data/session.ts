@@ -68,6 +68,25 @@ export async function signOut() {
   await wipeLocal()
 }
 
+export interface DeleteResult { loginDeleted: boolean; households: { deleted: number; left: number } }
+
+/** Konto löschen (Edge Function "account"), danach alles Lokale entfernen. */
+export async function deleteAccount(): Promise<DeleteResult> {
+  if (!navigator.onLine) throw new Error('Zum Löschen brauchst du Internet.')
+  // Abgleich anhalten, damit nach dem Löschen nichts mehr hochgeladen wird
+  engine.stop()
+  const { data, error } = await sb().functions.invoke('account', { body: { action: 'delete' } })
+  if (error) {
+    let msg = error.message
+    try { msg = (await (error as { context: Response }).context.json()).error ?? msg } catch { /* egal */ }
+    throw new Error(`Löschen hat nicht geklappt (${msg}). Bitte später noch mal versuchen.`)
+  }
+  await sb().auth.signOut({ scope: 'local' }).catch(() => {})
+  await wipeLocal()
+  for (const k of ['kochkorb-email', 'kochkorb-name', PENDING_INVITE]) { try { localStorage.removeItem(k) } catch { /* egal */ } }
+  return data as DeleteResult
+}
+
 /** Haushalte des Nutzers vom Server holen und lokal ablegen (für Offline-Start). */
 export async function loadHouseholds(userId: string): Promise<Household[]> {
   try {
