@@ -281,3 +281,10 @@ button { cursor: pointer; }
 .syn-chips .chip { font-size: var(--text-sm); padding: 4px 4px 4px 10px; margin: 0; }
 .syn-chips .chip button { border: 0; background: none; color: inherit; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
 .basic-icon { margin-left: 6px; vertical-align: -1px; color: var(--color-text-muted); }
+
+/* ---------- Kategorien ziehen ---------- */
+.drag-handle { touch-action: none; cursor: grab; color: var(--color-text-muted); }
+.drag-handle:active { cursor: grabbing; }
+.settings-list li { position: relative; background: var(--color-surface); }
+.settings-list li.dragging { z-index: 2; box-shadow: var(--shadow-pop); border-radius: var(--radius-md); }
+.settings-list:has(li.dragging) { overflow: visible; }

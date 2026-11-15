@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, Copy, LogOut, Plus, RefreshCw, Share2 } from 'lucide-react'
-import { addCategory, moveCategory, renameCategory, type Ctx } from '../data/actions'
+import { Copy, GripVertical, LogOut, Plus, RefreshCw, Share2 } from 'lucide-react'
+import { addCategory, moveCategory, renameCategory, reorderCategories, type Ctx } from '../data/actions'
+import { dragTarget } from '../lib/reorder'
 import { db } from '../data/db'
 import { engine, inviteLink, newInviteCode, signOut } from '../data/session'
 import { useToast } from '../ui/ui'
@@ -16,6 +17,16 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
   const [newCat, setNewCat] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
   const [renameText, setRenameText] = useState('')
+  // Ziehen am Griff: Zeile folgt dem Finger, die anderen rücken nach
+  const [drag, setDrag] = useState<{ from: number; dy: number; h: number } | null>(null)
+  const startY = useRef(0)
+  const target = drag ? dragTarget(drag.from, drag.dy, drag.h, categories.length) : -1
+  const shift = (i: number) => {
+    if (!drag || i === drag.from) return drag && i === drag.from ? drag.dy : 0
+    if (drag.from < target && i > drag.from && i <= target) return -drag.h
+    if (drag.from > target && i < drag.from && i >= target) return drag.h
+    return 0
+  }
 
   const share = async () => {
     if (!household) return
@@ -55,10 +66,11 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
         </div>
       </div>
 
-      <h2 className="section-title">Kategorien (Reihenfolge wie euer Laufweg im Laden)</h2>
+      <h2 className="section-title">Kategorien – am Griff ziehen, wie euer Weg durch den Laden</h2>
       <ul className="settings-list">
         {categories.map((c, i) => (
-          <li key={c.id}>
+          <li key={c.id} className={drag?.from === i ? 'dragging' : undefined}
+            style={drag ? { transform: `translateY(${shift(i)}px)`, transition: drag.from === i ? 'none' : 'transform 150ms var(--ease)' } : undefined}>
             {renaming === c.id ? (
               <form style={{ flex: 1, display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); void renameCategory(c, renameText); setRenaming(null) }}>
                 <input className="input" value={renameText} onChange={(e) => setRenameText(e.target.value)} autoFocus aria-label="Neuer Name" />
@@ -69,8 +81,24 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
                 <button className="btn btn-ghost" style={{ padding: 0, color: 'inherit', fontWeight: 400 }} onClick={() => { setRenaming(c.id); setRenameText(c.name) }}>{c.name}</button>
               </span>
             )}
-            <button className="icon-btn" aria-label={`${c.name} nach oben`} disabled={i === 0} onClick={() => void moveCategory(categories, c.id, -1)}><ArrowUp size={20} aria-hidden /></button>
-            <button className="icon-btn" aria-label={`${c.name} nach unten`} disabled={i === categories.length - 1} onClick={() => void moveCategory(categories, c.id, 1)}><ArrowDown size={20} aria-hidden /></button>
+            <button
+              className="icon-btn drag-handle" aria-label={`${c.name} verschieben – ziehen oder Pfeiltasten`}
+              onPointerDown={(e) => {
+                const li = (e.currentTarget as HTMLElement).closest('li')!
+                try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* egal */ }
+                startY.current = e.clientY
+                setDrag({ from: i, dy: 0, h: li.offsetHeight })
+              }}
+              onPointerMove={(e) => { if (drag) setDrag({ ...drag, dy: e.clientY - startY.current }) }}
+              onPointerUp={() => { if (drag) void reorderCategories(categories, drag.from, target); setDrag(null) }}
+              onPointerCancel={() => setDrag(null)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); void moveCategory(categories, c.id, -1) }
+                if (e.key === 'ArrowDown' && i < categories.length - 1) { e.preventDefault(); void moveCategory(categories, c.id, 1) }
+              }}
+            >
+              <GripVertical size={22} aria-hidden />
+            </button>
           </li>
         ))}
         <li>

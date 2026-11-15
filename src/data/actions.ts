@@ -7,6 +7,7 @@ import { db } from './db'
 import { engine } from './session'
 import type { Basic, Category, ListEntry } from './types'
 import { cleanSynonyms } from '../lib/basics'
+import { reorder } from '../lib/reorder'
 
 export interface Ctx {
   householdId: string
@@ -159,10 +160,16 @@ export async function finishShopping(entries: ListEntry[]) {
 export async function moveCategory(categories: Category[], id: string, dir: -1 | 1) {
   const sorted = [...categories].filter((c) => !c.deleted).sort((a, b) => a.sort_order - b.sort_order)
   const i = sorted.findIndex((c) => c.id === id)
-  const j = i + dir
-  if (i < 0 || j < 0 || j >= sorted.length) return
-  ;[sorted[i], sorted[j]] = [sorted[j], sorted[i]]
-  await engine.write('categories', sorted.map((c, k) => ({ ...c, sort_order: (k + 1) * 10 })))
+  await reorderCategories(sorted, i, i + dir)
+}
+
+/** Kategorie von Position `from` nach `to` schieben (Ziehen oder Pfeiltasten). */
+export async function reorderCategories(sorted: Category[], from: number, to: number) {
+  if (from < 0 || to < 0 || from >= sorted.length || to >= sorted.length || from === to) return
+  const next = reorder(sorted, from, to)
+  // Nur geänderte Zeilen schreiben
+  const changed = next.map((c, k) => ({ ...c, sort_order: (k + 1) * 10 })).filter((c, k) => c.sort_order !== next[k].sort_order)
+  await engine.write('categories', changed)
 }
 
 export async function renameCategory(c: Category, name: string) {

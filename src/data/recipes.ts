@@ -1,5 +1,6 @@
 // Rezepte: Spoonacular über die Edge Function, eigene Rezepte und Favoriten lokal + Sync.
 import { fromApiIngredient, type Ingredient } from '../lib/recipe'
+import { fahrenheitToCelsius } from '../lib/temperature'
 import type { Ctx } from './actions'
 import { db } from './db'
 import { engine } from './session'
@@ -64,7 +65,7 @@ export async function loadApiRecipe(id: number): Promise<RecipeView> {
   const view: RecipeView = {
     key: `api:${id}`, localId: null, source: 'spoonacular', externalId: r.external_id, title: r.title,
     image: r.image_url, imagePath: null, servings: r.servings, readyMinutes: r.ready_minutes,
-    ingredients: r.ingredients.map(fromApiIngredient), steps: r.steps, sourceUrl: r.source_url,
+    ingredients: r.ingredients.map(fromApiIngredient), steps: r.steps.map(fahrenheitToCelsius), sourceUrl: r.source_url,
     attribution: r.attribution, favorite: false,
   }
   detailCache.set(id, view)
@@ -75,7 +76,9 @@ export function viewFromLocal(r: Recipe): RecipeView {
   return {
     key: `local:${r.id}`, localId: r.id, source: r.source, externalId: r.external_id, title: r.title,
     image: r.image_url, imagePath: r.image_path, servings: r.servings, readyMinutes: r.ready_minutes,
-    ingredients: r.ingredients, steps: r.steps, sourceUrl: r.source_url, attribution: r.attribution,
+    ingredients: r.ingredients, sourceUrl: r.source_url, attribution: r.attribution,
+    // Ältere Favoriten wurden noch mit Fahrenheit gespeichert
+    steps: r.source === 'spoonacular' ? r.steps.map(fahrenheitToCelsius) : r.steps,
     favorite: r.favorite,
   }
 }
