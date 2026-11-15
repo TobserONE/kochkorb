@@ -47,6 +47,11 @@ export async function signIn(email: string, password: string) {
 }
 
 export async function signUp(email: string, password: string) {
+  // Neue Konten nur mit gültiger Einladung (die echte Sperre sitzt in create_household/join_household)
+  const code = pendingInvite()
+  if (!code || (await checkInvite(code)) === 'ungueltig') {
+    throw new Error('Neue Konten gibt es nur über einen gültigen Einladungslink.')
+  }
   const { data, error } = await sb().auth.signUp({ email: email.trim(), password })
   if (error) throw new Error(authMessage(error.message))
   // Bei aktivierter Auto-Bestätigung gibt es sofort eine Sitzung
@@ -113,8 +118,25 @@ export async function loadHouseholds(userId: string): Promise<Household[]> {
   }
 }
 
-export async function createHousehold(name: string, displayName: string) {
-  const { data, error } = await sb().rpc('create_household', { p_name: name, p_display_name: displayName })
+export async function createHousehold(name: string, displayName: string, code?: string) {
+  const { data, error } = await sb().rpc('create_household', { p_name: name, p_display_name: displayName, p_code: code ?? null })
+  if (error) throw new Error(/Einladung/.test(error.message) ? 'Diese Einladung ist ungültig, schon benutzt oder abgelaufen.' : error.message)
+  clearInvite()
+  return data as string
+}
+
+export type InviteKind = 'haushalt' | 'gruendung' | 'ungueltig'
+
+/** Was für ein Code ist das? Haushalt beitreten, eigenen Haushalt gründen – oder ungültig. Geht auch ohne Login. */
+export async function checkInvite(code: string): Promise<InviteKind> {
+  const { data, error } = await sb().rpc('check_invite', { p_code: code })
+  if (error) throw new Error('Einladung konnte nicht geprüft werden. Bist du online?')
+  return data as InviteKind
+}
+
+/** Einladung für jemanden, der einen eigenen Haushalt gründen soll (einmal gültig, 14 Tage). */
+export async function newSignupInvite(): Promise<string> {
+  const { data, error } = await sb().rpc('new_signup_invite')
   if (error) throw new Error(error.message)
   return data as string
 }

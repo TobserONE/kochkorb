@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Copy, GripVertical, LogOut, Plus, RefreshCw, Share2, ShieldCheck, Trash2 } from 'lucide-react'
+import { Copy, GripVertical, LogOut, Plus, RefreshCw, Share2, ShieldCheck, Trash2, UserPlus } from 'lucide-react'
 import { addCategory, moveCategory, renameCategory, reorderCategories, type Ctx } from '../data/actions'
 import { dragTarget } from '../lib/reorder'
 import { db } from '../data/db'
-import { deleteAccount, engine, inviteLink, newInviteCode, signOut } from '../data/session'
+import { deleteAccount, engine, inviteLink, newInviteCode, newSignupInvite, signOut } from '../data/session'
 import { BottomSheet, useToast } from '../ui/ui'
 import { PrivacyPage } from './Privacy'
 
@@ -43,6 +43,20 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
     } catch { /* abgebrochen */ }
   }
 
+  const shareSignup = async () => {
+    let code: string
+    try { code = await newSignupInvite() } catch (e) { toast((e as Error).message); return }
+    const link = inviteLink(code)
+    const text = `Probier Kochkorb aus – unsere Einkaufsliste mit Rezepten. Mit diesem Link legst du dir einen eigenen Haushalt an (gilt einmal, 14 Tage): ${link}`
+    try {
+      if (navigator.share) await navigator.share({ title: 'Kochkorb-Einladung', text, url: link })
+      else { await navigator.clipboard.writeText(text); toast('Einladung kopiert') }
+    } catch {
+      // Teilen abgebrochen: Link trotzdem in die Zwischenablage, damit die Einladung nicht verloren ist
+      try { await navigator.clipboard.writeText(text); toast('Einladung kopiert') } catch { /* egal */ }
+    }
+  }
+
   return (
     <div className="page">
       <header className="topbar"><h1>Mehr</h1></header>
@@ -55,9 +69,9 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
         ))}
       </ul>
 
-      <h2 className="section-title">Jemanden einladen</h2>
+      <h2 className="section-title">In euren Haushalt einladen</h2>
       <div className="card">
-        <p className="small" style={{ marginTop: 0 }}>Schick den Link per WhatsApp &amp; Co. Wer ihn öffnet, meldet sich an und ist direkt im Haushalt.</p>
+        <p className="small" style={{ marginTop: 0 }}>Schick den Link per WhatsApp &amp; Co. Wer ihn öffnet, meldet sich an und ist direkt in eurem Haushalt.</p>
         <p className="code-box">{household?.invite_code}</p>
         <div className="row">
           <button className="btn btn-primary" onClick={() => void share()}><Share2 size={18} aria-hidden /> Einladung teilen</button>
@@ -69,6 +83,12 @@ export function MoreScreen({ ctx, email }: { ctx: Ctx; email: string }) {
             <RefreshCw size={20} aria-hidden />
           </button>
         </div>
+      </div>
+
+      <h2 className="section-title">Freunde mit eigenem Haushalt einladen</h2>
+      <div className="card">
+        <p className="small" style={{ marginTop: 0 }}>Für jemanden, der Kochkorb für sich selbst nutzen will. Der Link gilt einmal und 14 Tage lang. Neue Konten gibt es nur über solche Einladungen.</p>
+        <button className="btn btn-secondary" onClick={() => void shareSignup()}><UserPlus size={18} aria-hidden /> Einladung erstellen &amp; teilen</button>
       </div>
 
       <h2 className="section-title">Kategorien – am Griff ziehen, wie euer Weg durch den Laden</h2>

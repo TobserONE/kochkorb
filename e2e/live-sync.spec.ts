@@ -7,7 +7,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
-test.skip(!process.env.E2E_LIVE, 'nur mit E2E_LIVE=1')
+// Neue Konten gibt es nur mit Einladung: E2E_SIGNUP_CODE = Gründungs-Einladung
+// (in der App unter Mehr → „Freunde mit eigenem Haushalt einladen“ erzeugen, Code aus dem Link).
+test.skip(!process.env.E2E_LIVE || !process.env.E2E_SIGNUP_CODE, 'nur mit E2E_LIVE=1 und E2E_SIGNUP_CODE')
 test.setTimeout(120_000)
 
 const run = randomBytes(4).toString('hex')
@@ -40,7 +42,7 @@ test('zwei Handys: anlegen, einladen, zusammenführen, sync, offline', async ({ 
   for (const p of [A, B]) p.on('pageerror', (e) => errors.push(e.message))
 
   // --- A: Konto + Haushalt
-  await A.goto('./')
+  await A.goto(`./#/einladung/${process.env.E2E_SIGNUP_CODE}`)
   await signUp(A, 0)
   await A.getByLabel('Dein Name').fill('Testperson A')
   await A.getByRole('button', { name: 'Anlegen' }).click()
