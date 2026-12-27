@@ -226,7 +226,6 @@ button { cursor: pointer; }
 .search { position: relative; margin-bottom: var(--space-4); }
 .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
 .search .input { padding-left: 44px; }
-.ideas { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .chip-btn { min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--color-border); background: var(--color-surface); font-weight: 600; }
 .card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .recipe-card { display: flex; flex-direction: column; gap: var(--space-2); padding: 0; border: 0; background: none; text-align: left; }
@@ -246,6 +245,8 @@ button { cursor: pointer; }
 .textarea { height: auto; padding: var(--space-3); line-height: var(--lh-base); resize: vertical; }
 .parsed { list-style: none; margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); background: var(--color-surface); border-radius: var(--radius-md); font-size: var(--text-sm); line-height: var(--lh-sm); }
 .parsed li { padding: 2px 0; }
+details.more { margin: var(--space-3) 0 var(--space-4); }
+details.more > summary { display: list-item; padding: var(--space-3) 0; min-height: 44px; font-weight: 600; cursor: pointer; }
 .photo-preview { position: relative; }
 .photo-preview img { width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-md); }
 .photo-preview .icon-btn { position: absolute; top: 6px; right: 6px; background: var(--color-surface-raised); }

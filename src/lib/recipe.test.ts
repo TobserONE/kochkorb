@@ -1,24 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromApiIngredient, importRecipeText, ingredientText, scaleIngredients } from './recipe'
-
-describe('fromApiIngredient', () => {
-  it('metrische Einheiten', () => {
-    expect(fromApiIngredient({ amount: 236.6, unit_raw: 'ml', name: 'milch' })).toEqual({ amount: 236.6, unit: 'ml', name: 'Milch', note: null })
-    expect(fromApiIngredient({ amount: 2, unit_raw: 'Tbsps', name: 'Olivenöl' }).unit).toBe('EL')
-    expect(fromApiIngredient({ amount: 1, unit_raw: 'tsp', name: 'Salz' }).unit).toBe('TL')
-    expect(fromApiIngredient({ amount: 3, unit_raw: 'cloves', name: 'Knoblauch' }).unit).toBe('Zehe')
-  })
-  it('Größenwörter sind keine Einheit', () => {
-    expect(fromApiIngredient({ amount: 2, unit_raw: 'large', name: 'Eier' })).toEqual({ amount: 2, unit: null, name: 'Eier', note: null })
-    expect(fromApiIngredient({ amount: 1, unit_raw: '', name: 'Zwiebel' }).unit).toBeNull()
-  })
-  it('unbekannte Einheit landet in der Notiz', () => {
-    expect(fromApiIngredient({ amount: 1, unit_raw: 'stalk', name: 'Sellerie' })).toEqual({ amount: 1, unit: null, name: 'Sellerie', note: 'stalk' })
-  })
-  it('"servings" ohne Menge', () => {
-    expect(fromApiIngredient({ amount: 4, unit_raw: 'servings', name: 'Salz' }).amount).toBeNull()
-  })
-})
+import { importRecipeText, ingredientText, scaleIngredients } from './recipe'
 
 describe('scaleIngredients', () => {
   const base = [
@@ -77,5 +58,19 @@ Speck
 Zubereitung
 Nudeln kochen.`)
     expect(r.ingredients.map((i) => `${i.amount} ${i.unit} ${i.name}`)).toEqual(['200 g Spaghetti', '100 g Speck'])
+  })
+  it('diktiert: alles in einem Absatz', () => {
+    const r = importRecipeText('Pfannkuchen für vier Personen. Zutaten 250 g Mehl, 3 Eier, 0,5 l Milch, eine Zwiebel, fein gewürfelt, Salz und Pfeffer. Zubereitung: Alles gut verrühren. Den Teig 10 Minuten ruhen lassen. In der Pfanne backen.')
+    expect(r.title).toBe('Pfannkuchen')
+    expect(r.servings).toBe(4)
+    expect(r.ingredients.map((i) => i.name)).toEqual(['Mehl', 'Eier', 'Milch', 'Zwiebel', 'Salz', 'Pfeffer'])
+    expect(r.ingredients[2]).toMatchObject({ amount: 0.5, unit: 'l' })
+    expect(r.ingredients[3].note).toBe('fein gewürfelt')
+    expect(r.steps).toEqual(['Alles gut verrühren.', 'Den Teig 10 Minuten ruhen lassen.', 'In der Pfanne backen.'])
+  })
+  it('diktiert: „Zutaten für 2 Personen“ und ohne Zubereitung', () => {
+    const r = importRecipeText('Tomatensalat Zutaten für 2 Personen 500 g Tomaten und 1 Zwiebel')
+    expect(r).toMatchObject({ title: 'Tomatensalat', servings: 2, steps: [] })
+    expect(r.ingredients.map((i) => i.name)).toEqual(['Tomaten', 'Zwiebel'])
   })
 })

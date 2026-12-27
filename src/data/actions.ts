@@ -208,7 +208,7 @@ export async function markBasicAvailable(entries: ListEntry[]) {
   }
 }
 
-export async function saveBasic(ctx: Ctx, input: { name: string; synonyms: string[] }, existing?: Basic) {
+export async function saveBasic(ctx: Ctx, input: { name: string; synonyms: string[]; categoryId?: string | null }, existing?: Basic) {
   const name = displayName(input.name)
   if (!name) return
   const row: Basic = {
@@ -216,6 +216,10 @@ export async function saveBasic(ctx: Ctx, input: { name: string; synonyms: strin
     name, synonyms: cleanSynonyms(name, input.synonyms),
   }
   await engine.write('basics', [row])
+  // Kategorie hängt am Namen (wie bei der Liste) und gilt damit für Vorrat und Einkaufsliste
+  if (input.categoryId && input.categoryId !== (await categoryForKey(ctx, nameKey(name)))) {
+    await learnCategory(ctx, nameKey(name), input.categoryId)
+  }
 }
 
 export async function deleteBasic(basic: Basic) {

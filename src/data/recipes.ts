@@ -1,132 +1,16 @@
-// Rezepte: Spoonacular über die Edge Function, eigene Rezepte und Favoriten lokal + Sync.
-import { fromApiIngredient, type Ingredient } from '../lib/recipe'
-import { fahrenheitToCelsius } from '../lib/temperature'
+// Eigene Rezepte und Favoriten: lokal gespeichert + Sync.
+import type { Ingredient } from '../lib/recipe'
 import type { Ctx } from './actions'
-import { db } from './db'
 import { engine } from './session'
 import { sb } from './supabase'
 import type { Recipe } from './types'
 
-export interface SearchHit { id: number; title: string; image: string | null }
-
-/** Einheitliche Sicht auf ein Rezept – egal ob API, Favorit oder eigenes. */
-export interface RecipeView {
-  key: string // "api:123" | "local:<uuid>"
-  localId: string | null
-  source: 'eigen' | 'spoonacular'
-  externalId: string | null
-  title: string
-  image: string | null // URL (API) – eigene Fotos über imagePath
-  imagePath: string | null
-  servings: number
-  readyMinutes: number | null
-  ingredients: Ingredient[]
-  steps: string[]
-  sourceUrl: string | null
-  attribution: string | null
-  favorite: boolean
-}
-
-export class RecipeLimitError extends Error {
-  constructor() { super('Das Tageslimit für die Rezeptsuche ist erreicht. Morgen geht’s weiter – eure eigenen Rezepte funktionieren trotzdem.') }
-}
-
-async function call<T>(body: Record<string, unknown>): Promise<T> {
-  if (!navigator.onLine) throw new Error('Rezepte von spoonacular brauchen Internet. Eure eigenen Rezepte gehen auch offline.')
-  const { data, error } = await sb().functions.invoke('recipes', { body })
-  if (error) {
-    const status = (error as { context?: Response }).context?.status
-    if (status === 429) throw new RecipeLimitError()
-    let msg = error.message
-    try { msg = (await (error as { context: Response }).context.json()).error ?? msg } catch { /* egal */ }
-    throw new Error(`Rezeptsuche gerade nicht möglich (${msg}).`)
-  }
-  return data as T
-}
-
-// Zwischenspeicher im Speicher, höchstens 1 Stunde (Spoonacular-Bedingungen)
-const TTL = 60 * 60 * 1000
-type Cache<T> = Map<string | number, { at: number; v: T }>
-function cached<T>(m: Cache<T>, k: string | number): T | undefined {
-  const hit = m.get(k)
-  if (hit && Date.now() - hit.at < TTL) return hit.v
-  m.delete(k)
-  return undefined
-}
-
-const searchCache: Cache<{ results: SearchHit[]; total: number }> = new Map()
-export async function searchRecipes(q: string, offset = 0) {
-  const k = `${q.trim().toLowerCase()}|${offset}`
-  const c = cached(searchCache, k)
-  if (c) return c
-  const r = await call<{ results: SearchHit[]; total: number }>({ action: 'search', q, offset })
-  searchCache.set(k, { at: Date.now(), v: r })
-  return r
-}
-
-interface ApiRecipe {
-  external_id: string; title: string; image_url: string | null; servings: number; ready_minutes: number | null
-  ingredients: { amount: number | null; unit_raw: string; name: string }[]; steps: string[]
-  source_url: string | null; attribution: string | null
-}
-const detailCache: Cache<RecipeView> = new Map()
-export async function loadApiRecipe(id: number): Promise<RecipeView> {
-  const c = cached(detailCache, id)
-  if (c) return c
-  const { recipe: r } = await call<{ recipe: ApiRecipe }>({ action: 'detail', id })
-  const view: RecipeView = {
-    key: `api:${id}`, localId: null, source: 'spoonacular', externalId: r.external_id, title: r.title,
-    image: r.image_url, imagePath: null, servings: r.servings, readyMinutes: r.ready_minutes,
-    ingredients: r.ingredients.map(fromApiIngredient), steps: r.steps.map(fahrenheitToCelsius), sourceUrl: r.source_url,
-    attribution: r.attribution, favorite: false,
-  }
-  detailCache.set(id, { at: Date.now(), v: view })
-  return view
-}
-
-export function viewFromLocal(r: Recipe): RecipeView {
-  return {
-    key: `local:${r.id}`, localId: r.id, source: r.source, externalId: r.external_id, title: r.title,
-    image: r.image_url, imagePath: r.image_path, servings: r.servings, readyMinutes: r.ready_minutes,
-    ingredients: r.ingredients, sourceUrl: r.source_url, attribution: r.attribution,
-    // Ältere Favoriten wurden noch mit Fahrenheit gespeichert
-    steps: r.source === 'spoonacular' ? r.steps.map(fahrenheitToCelsius) : r.steps,
-    favorite: r.favorite,
-  }
-}
-
 const nowIso = () => new Date().toISOString()
 
-/** Spoonacular erlaubt dauerhaft nur ID, Titel und Bild-URL – der Rest wird beim Öffnen frisch geladen. */
-function favoriteStub(view: RecipeView) {
-  return {
-    title: view.title, image_url: view.image, servings: 1, ready_minutes: null,
-    ingredients: [], steps: [], source_url: null, attribution: null,
-  }
-}
-
-/** Favorit umschalten. Von Spoonacular-Rezepten merken wir uns nur ID, Titel und Bild. */
-export async function toggleFavorite(ctx: Ctx, view: RecipeView): Promise<boolean> {
-  let row: Recipe | undefined
-  if (view.localId) row = await db.recipes.get(view.localId)
-  else if (view.externalId) {
-    row = (await db.recipes.where('external_id').equals(view.externalId).toArray()).find((r) => r.household_id === ctx.householdId)
-  }
-  if (row) {
-    const fav = row.deleted ? true : !row.favorite
-    // API-Rezept ohne Favorit braucht keinen Eintrag mehr → Grabstein
-    const deleted = row.source === 'spoonacular' && !fav
-    const next = row.source === 'spoonacular' ? { ...row, ...favoriteStub(view) } : row
-    await engine.write('recipes', [{ ...next, favorite: fav, deleted }])
-    return fav
-  }
-  const created: Recipe = {
-    id: crypto.randomUUID(), household_id: ctx.householdId, source: 'spoonacular', external_id: view.externalId,
-    image_path: null, ...favoriteStub(view),
-    favorite: true, created_by: ctx.userId, client_ts: 0, srv: 0, deleted: false, created_at: nowIso(),
-  }
-  await engine.write('recipes', [created])
-  return true
+/** Favorit umschalten, liefert den neuen Zustand. */
+export async function toggleFavorite(r: Recipe): Promise<boolean> {
+  await engine.write('recipes', [{ ...r, favorite: !r.favorite }])
+  return !r.favorite
 }
 
 export interface OwnRecipeInput {

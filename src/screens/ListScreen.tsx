@@ -5,6 +5,7 @@ import { addFromText, deleteGroup, editGroup, finishShopping, setChecked, type C
 import { db } from '../data/db'
 import { engine } from '../data/session'
 import type { Category, ListEntry } from '../data/types'
+import { sectionsByCategory } from '../lib/categorize'
 import { breakdown, groupEntries, type Group } from '../lib/merge'
 import { parseLine } from '../lib/parse'
 import { nameKey } from '../lib/normalize'
@@ -24,18 +25,7 @@ export function ListScreen({ ctx }: { ctx: Ctx }) {
   const { open, checked } = useMemo(() => groupEntries(entries), [entries])
   const liveCats = useMemo(() => categories.filter((c) => !c.deleted).sort((a, b) => a.sort_order - b.sort_order), [categories])
 
-  const sections = useMemo(() => {
-    const byCat = new Map<string, G[]>()
-    for (const g of open) {
-      const k = g.categoryId && liveCats.some((c) => c.id === g.categoryId) ? g.categoryId : 'none'
-      if (!byCat.has(k)) byCat.set(k, [])
-      byCat.get(k)!.push(g)
-    }
-    const out: { id: string; name: string; groups: G[] }[] = []
-    for (const c of liveCats) if (byCat.has(c.id)) out.push({ id: c.id, name: c.name, groups: byCat.get(c.id)! })
-    if (byCat.has('none')) out.push({ id: 'none', name: 'Ohne Kategorie', groups: byCat.get('none')! })
-    return out
-  }, [open, liveCats])
+  const sections = useMemo(() => sectionsByCategory(open, liveCats, (g) => g.categoryId), [open, liveCats])
 
   // Vorschläge: bisher verwendete Namen, häufigste zuerst
   const history = useMemo(() => {
@@ -84,7 +74,7 @@ export function ListScreen({ ctx }: { ctx: Ctx }) {
         <section key={s.id} aria-label={s.name}>
           <h2 className="cat-header">{s.name}</h2>
           <ul className="items">
-            {s.groups.map((g) => (
+            {s.items.map((g) => (
               <ItemRow key={g.key} group={g} pending={g.entries.some((e) => pendingKeys.has(e.id))}
                 onToggle={() => void setChecked(ctx, g, true)} onEdit={() => setEditing(g)} onDelete={() => void onDelete(g)} />
             ))}

@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 // damit Name und Kontakt nicht fest im Code stehen. Fehlt sie, ist das sichtbar markiert.
 // „|“ trennt Zeilen, z. B. „Max Muster | E-Mail: max@beispiel.de“
 const CONTACT = import.meta.env.VITE_DATENSCHUTZ_KONTAKT?.split('|').map((s) => s.trim()).filter(Boolean).join('\n')
-const STAND = '15. November 2026'
+const STAND = '27. Dezember 2026'
 
 /** Datenschutzhinweis – erreichbar vom Anmeldebildschirm und unter „Mehr“. */
 export function PrivacyPage({ onClose }: { onClose: () => void }) {
@@ -53,13 +53,11 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
       <ul>
         <li><strong>Supabase</strong> (Supabase Inc., USA) – Datenbank, Anmeldung und Fotos. Die Daten liegen auf Servern in Frankfurt (EU).</li>
         <li><strong>GitHub Pages</strong> (GitHub Inc., USA) – liefert die App selbst aus und verarbeitet dabei deine IP-Adresse.</li>
-        <li><strong>spoonacular</strong> (USA) – Rezeptsuche. Übermittelt werden nur dein Suchbegriff und die Rezept-Nummer, über unseren Server, nicht deine Daten. Rezeptbilder lädt dein Gerät direkt von spoonacular, dabei sieht spoonacular deine IP-Adresse.</li>
-        <li><strong>DeepL</strong> (DeepL SE, Köln) – übersetzt Suchbegriffe und Rezepttexte. Gib in die Rezeptsuche bitte keine persönlichen Daten ein.</li>
       </ul>
       <p>Für Dienste in den USA gelten die Standardvertragsklauseln der EU bzw. das EU-US Data Privacy Framework.</p>
 
       <h2>Wie lange</h2>
-      <p>Solange dein Konto besteht. Gelöschte Einträge bleiben für den Abgleich zwischen den Geräten als „gelöscht“ markiert im Haushalt gespeichert, bis der Haushalt gelöscht wird. Rezepte aus der Suche werden höchstens eine Stunde zwischengespeichert.</p>
+      <p>Solange dein Konto besteht. Gelöschte Einträge bleiben für den Abgleich zwischen den Geräten als „gelöscht“ markiert im Haushalt gespeichert, bis der Haushalt gelöscht wird.</p>
 
       <h2>Deine Rechte</h2>
       <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Melde dich dafür bei der verantwortlichen Person oben. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren.</p>

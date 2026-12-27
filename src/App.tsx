@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { configured } from './data/supabase'
 import { getMeta } from './data/db'
+import { hasPendingRecipe, onRecipeLink } from './data/draft'
 import { loadHouseholds, pendingInvite, startHousehold, useSession } from './data/session'
 import { HouseholdScreen, LoginScreen } from './screens/Auth'
 import { ListScreen } from './screens/ListScreen'
@@ -21,8 +22,11 @@ export default function App() {
 function Shell() {
   const session = useSession()
   const [householdId, setHouseholdId] = useState<string | null | undefined>(undefined)
-  const [tab, setTab] = useState<TabId>('liste')
+  const [tab, setTab] = useState<TabId>(() => (hasPendingRecipe() ? 'rezepte' : 'liste'))
   const userId = session?.user.id
+
+  // Rezept-Link angetippt, während die App schon offen ist
+  useEffect(() => onRecipeLink(() => setTab('rezepte')), [])
 
   useEffect(() => {
     if (!userId) { setHouseholdId(undefined); return }

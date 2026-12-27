@@ -99,3 +99,11 @@ export function categoryFor(key: string, categories: CategoryRow[], memory: Memo
   const name = guessCategory(key)
   return live.find((c) => c.name === name)?.id ?? live.find((c) => c.name === 'Sonstiges')?.id ?? null
 }
+
+/** Einträge nach Kategorien in Haushalts-Reihenfolge gruppieren; Unbekanntes kommt ans Ende. */
+export function sectionsByCategory<T, C extends { id: string; name: string }>(items: T[], sortedCats: C[], idOf: (t: T) => string | null) {
+  const out = [...sortedCats.map((c) => ({ id: c.id, name: c.name, items: [] as T[] })), { id: 'none', name: 'Ohne Kategorie', items: [] as T[] }]
+  const byId = new Map(out.map((s) => [s.id, s]))
+  for (const t of items) (byId.get(idOf(t) ?? 'none') ?? byId.get('none')!).items.push(t)
+  return out.filter((s) => s.items.length)
+}

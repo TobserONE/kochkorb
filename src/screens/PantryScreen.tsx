@@ -3,8 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, Check, Plus, ShoppingCart, X } from 'lucide-react'
 import { deleteBasic, markBasicAvailable, markBasicEmpty, saveBasic, type Ctx } from '../data/actions'
 import { db } from '../data/db'
-import type { Basic } from '../data/types'
+import type { Basic, Category, CategoryMemory } from '../data/types'
 import { basicStatus } from '../lib/basics'
+import { categoryFor, sectionsByCategory } from '../lib/categorize'
+import { displayName, nameKey } from '../lib/normalize'
 import { BottomSheet, useToast } from '../ui/ui'
 
 /** S11 Vorrat · S12 Basic bearbeiten */
@@ -12,12 +14,16 @@ export function PantryScreen({ ctx }: { ctx: Ctx }) {
   const toast = useToast()
   const basics = useLiveQuery(() => db.basics.where('household_id').equals(ctx.householdId).toArray(), [ctx.householdId])
   const entries = useLiveQuery(() => db.list_entries.where('household_id').equals(ctx.householdId).toArray(), [ctx.householdId]) ?? []
+  const categories = useLiveQuery(() => db.categories.where('household_id').equals(ctx.householdId).toArray(), [ctx.householdId]) ?? []
+  const memory = useLiveQuery(() => db.category_memory.where('household_id').equals(ctx.householdId).toArray(), [ctx.householdId]) ?? []
   const [editing, setEditing] = useState<Basic | 'new' | null>(null)
 
   const live = useMemo(() => (basics ?? []).filter((b) => !b.deleted).sort((a, b) => a.name.localeCompare(b.name, 'de')), [basics])
   const status = useMemo(() => basicStatus(live, entries), [live, entries])
   const empty = live.filter((b) => status.has(b.id))
   const stocked = live.filter((b) => !status.has(b.id))
+  const liveCats = categories.filter((c) => !c.deleted).sort((a, b) => a.sort_order - b.sort_order)
+  const sections = sectionsByCategory(stocked, liveCats, (b) => categoryFor(nameKey(b.name), liveCats, memory))
 
   const onEmpty = async (b: Basic) => {
     const undo = await markBasicEmpty(ctx, b)
@@ -65,37 +71,45 @@ export function PantryScreen({ ctx }: { ctx: Ctx }) {
           )}
 
           <h2 className="section-title">Im Vorrat ({stocked.length})</h2>
-          <ul className="pantry-list">
-            {stocked.map((b) => (
-              <li key={b.id} className="pantry-row">
-                <button className="pantry-name" onClick={() => setEditing(b)}>
-                  <span>{b.name}</span>
-                  {b.synonyms.length > 0 && <span className="pantry-syn">{b.synonyms.join(', ')}</span>}
-                </button>
-                <button className="btn btn-primary pantry-btn" onClick={() => void onEmpty(b)} aria-label={`${b.name} ist leer – auf die Liste`}>
-                  Leer
-                </button>
-              </li>
-            ))}
-            {stocked.length === 0 && <li className="small muted" style={{ padding: '12px 0' }}>Alles steht auf der Liste.</li>}
-          </ul>
+          {sections.map((s) => (
+            <section key={s.id} aria-label={s.name}>
+              <h3 className="cat-header">{s.name}</h3>
+              <ul className="pantry-list">
+                {s.items.map((b) => (
+                  <li key={b.id} className="pantry-row">
+                    <button className="pantry-name" onClick={() => setEditing(b)}>
+                      <span>{b.name}</span>
+                      {b.synonyms.length > 0 && <span className="pantry-syn">{b.synonyms.join(', ')}</span>}
+                    </button>
+                    <button className="btn btn-primary pantry-btn" onClick={() => void onEmpty(b)} aria-label={`${b.name} ist leer – auf die Liste`}>
+                      Leer
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {stocked.length === 0 && <p className="small muted">Alles steht auf der Liste.</p>}
         </>
       )}
 
       {editing && (
-        <BasicSheet ctx={ctx} basic={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)}
+        <BasicSheet ctx={ctx} categories={liveCats} memory={memory} basic={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)}
           onDeleted={(b, undo) => toast(`${b.name} entfernt`, { label: 'Rückgängig', run: () => void undo() })} />
       )}
     </div>
   )
 }
 
-function BasicSheet({ ctx, basic, onClose, onDeleted }: {
-  ctx: Ctx; basic?: Basic; onClose: () => void; onDeleted: (b: Basic, undo: () => Promise<void>) => void
+function BasicSheet({ ctx, categories, memory, basic, onClose, onDeleted }: {
+  ctx: Ctx; categories: Category[]; memory: CategoryMemory[]; basic?: Basic; onClose: () => void; onDeleted: (b: Basic, undo: () => Promise<void>) => void
 }) {
   const [name, setName] = useState(basic?.name ?? '')
   const [synonyms, setSynonyms] = useState<string[]>(basic?.synonyms ?? [])
   const [syn, setSyn] = useState('')
+  // Vorschlag folgt dem Namen, bis jemand selbst wählt
+  const [picked, setPicked] = useState<string | null>(null)
+  const categoryId = picked ?? categoryFor(nameKey(displayName(name)), categories, memory) ?? ''
 
   const addSyn = () => {
     const t = syn.trim()
@@ -108,7 +122,7 @@ function BasicSheet({ ctx, basic, onClose, onDeleted }: {
     if (!name.trim()) return
     // Was noch im Eingabefeld steht, zählt mit
     const all = syn.trim() ? [...synonyms, syn.trim()] : synonyms
-    await saveBasic(ctx, { name, synonyms: all }, basic)
+    await saveBasic(ctx, { name, synonyms: all, categoryId: picked }, basic)
     onClose()
   }
 
@@ -117,7 +131,14 @@ function BasicSheet({ ctx, basic, onClose, onDeleted }: {
       <form onSubmit={save}>
         <div className="field">
           <label htmlFor="b-name">Name</label>
-          <input id="b-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="z. B. Reis" />
+          <input id="b-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="z. B. Reis" />
+        </div>
+        <div className="field">
+          <label htmlFor="b-cat">Kategorie</label>
+          <select id="b-cat" className="input" value={categoryId} onChange={(e) => setPicked(e.target.value)}>
+            {!categoryId && <option value="">Ohne Kategorie</option>}
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
         </div>
         <div className="field">
           <label htmlFor="b-syn">Andere Namen in Rezepten</label>

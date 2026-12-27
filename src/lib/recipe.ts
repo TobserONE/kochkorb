@@ -1,26 +1,12 @@
-// Rezept-Hilfen: API-Zutaten normalisieren, Portionen umrechnen, Text-Import.
-import { displayName } from './normalize'
+// Rezept-Hilfen: Portionen umrechnen, Text-Import, Diktat.
 import { parseIngredientBlock, type ParsedLine } from './parse'
-import { formatQuantity, parseUnit } from './units'
+import { formatQuantity } from './units'
 
 export interface Ingredient {
   amount: number | null
   unit: string | null
   name: string
   note: string | null
-}
-
-/** Größenangaben aus Spoonacular sind keine Einheit ("2 large eggs" → 2 Eier). */
-const SIZE_WORDS = new Set(['large', 'medium', 'small', 'extra large', 'serving', 'servings', ''])
-
-export function fromApiIngredient(raw: { amount: number | null; unit_raw: string; name: string }): Ingredient {
-  const u = (raw.unit_raw ?? '').trim()
-  const unit = parseUnit(u) ?? parseUnit(u.replace(/s$/i, ''))
-  let amount = raw.amount != null && raw.amount > 0 ? raw.amount : null
-  let note: string | null = null
-  if (!unit && !SIZE_WORDS.has(u.toLowerCase())) note = u || null // unbekannte Einheit nicht verlieren
-  if (u.toLowerCase() === 'serving' || u.toLowerCase() === 'servings') amount = null
-  return { amount, unit, name: displayName(raw.name), note }
 }
 
 /** Menge sinnvoll runden: Stückzahlen auf ¼, g/ml auf ganze Zahlen. */
@@ -40,6 +26,49 @@ export function ingredientText(i: Ingredient) {
   return [q, i.name].filter(Boolean).join(' ') + (i.note ? ` (${i.note})` : '')
 }
 
+/** Zutat als Eingabezeile, die parseLine wieder genauso versteht ("500 g Mehl, gesiebt"). */
+export function ingredientLine(i: Ingredient) {
+  return [formatQuantity(i.amount, i.unit), i.name].filter(Boolean).join(' ') + (i.note ? `, ${i.note}` : '')
+}
+
+// ------------------------------------------------------------------ Diktat
+const WORD_NUM = 'ein|eine|einen|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zwölf'
+const DIGIT: Record<string, string> = { ein: '1', eine: '1', einen: '1', zwei: '2', drei: '3', vier: '4', fünf: '5', sechs: '6', sieben: '7', acht: '8', neun: '9', zehn: '10', zwölf: '12' }
+const D_PORTION = new RegExp(String.raw`(?<![\p{L}\d])(?:für\s+)?(\d+|${WORD_NUM})\s+(Personen|Person|Portionen|Portion)(?!\p{L})[.,:]?`, 'iu')
+const D_ING = /(?<!\p{L})(?:die\s+)?zutaten(?!\p{L})(?:\s+sind)?\s*[:.,]?/iu
+const D_STEP = /(?<!\p{L})(?:die\s+)?(?:zubereitung|anleitung)(?!\p{L})\s*[:.,]?/iu
+/** "Zwiebel, fein gewürfelt" gehört zusammen, "3 Eier, Salz" nicht. */
+const D_NOTE = /^(?:(?:fein|grob|klein|frisch|in\s+\p{L}+)\s+)*(?:ge\p{L}+(?:t|en)|\p{L}+geschnitten|zerdrückt|zerkleinert|püriert|optional)$/iu
+
+/**
+ * Diktierter Text kommt als ein einziger Absatz ohne Zeilenumbrüche. Steht darin das Wort
+ * „Zutaten“, wird er in die Zeilenform gebracht, die importRecipeText versteht.
+ */
+export function splitDictation(text: string): string {
+  if (text.split(/\r?\n/).filter((l) => l.trim()).length > 3) return text
+  let flat = text.replace(/\s+/g, ' ').trim()
+  const ing = flat.match(D_ING)
+  if (!ing) return text
+  let portion = ''
+  flat = flat.replace(D_PORTION, (_, n: string) => { portion = `${DIGIT[n.toLowerCase()] ?? n} Portionen`; return ' ' })
+  const at = flat.search(D_ING)
+  const head = flat.slice(0, at).replace(/[\s.,:]+$/, '').trim()
+  const rest = flat.slice(at).replace(D_ING, '').trim()
+  const st = rest.search(D_STEP)
+  const ingPart = st < 0 ? rest : rest.slice(0, st)
+  const stepPart = st < 0 ? '' : rest.slice(st).replace(D_STEP, '').trim()
+
+  const items: string[] = []
+  for (const part of ingPart.split(/,\s+|\.\s+|\s+und\s+/i)) {
+    const t = part.replace(/[\s.,]+$/, '').trim()
+    if (!t) continue
+    if (items.length && D_NOTE.test(t)) items[items.length - 1] += `, ${t}`
+    else items.push(t)
+  }
+  const steps = stepPart.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).map((x) => x.trim()).filter(Boolean)
+  return [head, portion, 'Zutaten', ...items, ...(steps.length ? ['Zubereitung', ...steps] : [])].filter(Boolean).join('\n')
+}
+
 // ------------------------------------------------------------------ Text-Import
 export interface ImportedRecipe {
   title: string | null
@@ -57,7 +86,7 @@ const PORTION = /(?:für|zutaten für)?\s*(\d+)\s*(portionen|personen|portion|pe
  * fehlen sie, gelten Zeilen mit Mengenangabe am Anfang als Zutaten.
  */
 export function importRecipeText(text: string): ImportedRecipe {
-  const lines = text.split(/\r?\n/).map((l) => l.trim())
+  const lines = splitDictation(text).split(/\r?\n/).map((l) => l.trim())
   let title: string | null = null
   let servings: number | null = null
   const ingLines: string[] = []
